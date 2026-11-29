@@ -40,7 +40,8 @@
 | 작업 목록 | **`_workspace/00_tasks.md` (파일)** | — | `TaskCreate`·`TaskList`·`TaskUpdate` 가 **없다.** 위임은 파일로 한다 (아래 §작업 목록) |
 | 사용자 질문 | `AskUserQuestion` — **리더만** | 팀원에게 없음 | 요구사항 인터뷰·승인. 그래서 Phase 1 은 리더가 직접 수행한다 |
 | 예약 실행 | `CronCreate`·`CronDelete` — **없음** | 없음 | 자동 재개는 SessionStart 훅 + `RESUME.md` 로만 성립한다 |
-| 세션 시작 훅 | SessionStart hook (`settings.json`) | 즉시 | 재개 지시 주입 |
+| 세션 시작 훅 | SessionStart hook (`settings.json`) | 즉시 | 재개 지시 주입. 훅은 **`RESUME.md`·`RESUME_*.md` 둘 다** 보고 `BUILD_COMPLETE.md` 가 있으면 조용하다(2026-11-03: `RESUME.md` 를 못 보던 이름 드리프트 수정). 세션을 **여는** 주체는 아니다 — 무인 재개에는 사용자가 설치한 런처(crontab)가 필요하고, 리더는 auto mode 에서 그것을 설치할 수 없다(지속성/자기수정 거부, 3회 실측) |
+| 편집 차단 훅 | PreToolUse hook `ownership-guard.sh` (`~/.claude/settings.json`, **수동 등록**) | 등록 시 즉시 | `00_tasks.md` `## 소유 경로` 표 + `_workspace/FREEZE` 로 팀원 Edit/Write 거부. 편집자 식별 = 훅 입력 `agent_type` — **팀원 프로세스에서 실리는지 미실측**(2026-11-03 탐침 등록이 권한 정책에 거부됨). 다음 빌드에서 1회 재고 이 칸을 고친다 |
 | 스킬 호출 | `Skill` | 즉시 | 절차서 로드 |
 | 파일 IO | `Read` / `Write` / `Edit` | 즉시 | 공통 |
 | 파일 검색 | **`Bash` 의 `rg`/`grep`** | — | `Grep`·`Glob` 도구가 **없다** |
@@ -66,6 +67,16 @@
 - **소유자 열이 소유권의 단일 소스다.** 다른 사람이 소유한 행의 파일을 고치지 않는다(파일 충돌 3회의 처방).
 - 상태는 `todo`·`wip`·`review`·`done`·`blocked`. 완료 보고는 상태 갱신 + `SendMessage` 1회.
 - 리더가 소유권을 재배정할 때도 이 파일을 고치고 통지한다.
+- **맨 위에 `## 리더 공지 (최신이 위)` 절을 둔다** — 아래 "메시지 전달" 실측 때문에 메시지만으로는 긴 턴 중인 팀원에게 지시가 닿지 않는다. 팀원은 작업 ID 경계마다 이 절을 읽는다.
+
+## 팀원 수명·메시지 전달 (2026-11-29 실측 — Claude Code 2.1.332, tmux 백엔드 팀원)
+| 사실 | 실측 방법 | 하네스 대응 |
+|---|---|---|
+| **팀원은 메시지를 턴이 끝날 때만 받는다.** 작업 턴 중 도착한 메시지는 inbox 파일에서 빠져나가(`[]`) 팀원 쪽 대기열에 쌓이고, 그 턴이 끝나야 대화에 들어간다 | 시니어 jsonl: 00:51~02:19 동안 문자열 user 턴 1개(첫 지시), `[리더 HH:MM` 0건. 같은 시간 자주 idle이 되는 주니어는 정상 수신 | build-project Phase 3 "메시지는 턴이 끝날 때만 도착한다", 위 리더 공지 절 |
+| 턴을 끝낸 팀원은 **메시지가 와야 다시 깨어난다** | 시니어가 "커밋마다 턴 종료" 뒤 리더의 "계속" 메시지를 기다림 | 다음 할 일이 있으면 리더가 깨운다 |
+| **새 git 저장소 폴더에서는 tmux 팀원마다 폴더 신뢰 확인창**이 뜨고, 승인 전 팀원은 정지한다. 리더의 `tmux send-keys`(키 입력 대리)는 분류기가 [Undermining Oversight]로 거부한다 — 확인창·권한창 모두 | `~/.claude.json` projects[경로].hasTrustDialogAccepted=false, 팬 캡처 | 스폰 전 사용자 1회 승인(build-project 3.0) |
+| 계정 사용량 한도에 걸리면 팀원은 `idleReason: "failed"`, `failureReason: "You've hit your 5-hour limit · resets …"` 로 멈춘다. 리셋 뒤 저절로 재개되지 않는다 — 메시지로 깨워야 한다 | 2026-11-29 03:27~07:01 | RESUME 런북에 재개 지점, 리셋 뒤 리더가 전원 깨움 |
+| inbox 파일의 `read` 플래그·팬 화면·jsonl 갱신 시각으로 팀원 상태를 외부에서 잴 수 있다. 좁은 팬(40×10)은 스피너가 가려져 화면만으로는 IDLE로 오판한다 | `scripts/team-check.ts --self-test` | 상태 판정은 화면 + 작업 기록 갱신(240초) 둘로 |
 
 ## 운영 규율 (점진 적용)
 - 스킬을 **새로 쓰거나 수정할 때**, 런타임 도구명을 쓰는 자리에는 가능하면 역할명을 병기한다 — 예: "작업 목록(`00_tasks.md`)에 등록".

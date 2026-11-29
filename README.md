@@ -134,7 +134,13 @@ setup.sh       멱등 세팅
 - **훅 두 개가 하네스를 기본값으로 만듭니다** (`.claude/settings.json`, 경로는 `$CLAUDE_PROJECT_DIR` 기준이라 기계에 안 묶임):
   - `UserPromptSubmit` → `harness-trigger.sh`: 빌드·후속 작업 신호가 보이면 매 프롬프트마다 트리거 규칙을 주입합니다. `CLAUDE.md` 의 문장은 세션당 한 번 읽히고 대화가 길어지면 뒤로 밀립니다 — 자동 동작은 판단이 아니라 훅이 일으켜야 합니다. 단발 질문·한 줄 수정에는 주입하지 않습니다.
   - `SessionStart` → `resume-unfinished-build.sh`: 미완 런북(`RESUME_*.md`)이 있으면 새 세션에 알립니다. 보는 자리는 하네스 `_workspace`, `<레포>/<프로젝트>/_workspace`, 그리고 `.claude/hooks/watch-workspaces.local`(기계별, git 제외 — 형제 디렉터리 프로젝트는 여기에 한 줄씩).
-  - 둘 다 `./setup.sh` 5단계(`verify-hooks.sh`)가 **양방향으로** 검증합니다 — 주입해야 할 입력에 주입하는지, 주입하면 안 될 입력에 조용한지. 검사기 자신도 `--self-test` 로 깨진 설정 네 종류를 심어 보고 잡는지 확인합니다.
+  - `PreToolUse(Edit|Write)` → `ownership-guard.sh` (**수동 등록 필요**): `_workspace/00_tasks.md` 의 `## 소유 경로` 표(`| 경로 glob | 소유자 |`)와 훅 입력의 `agent_type` 을 대조해 남의 소유 파일 편집을 거부하고, `_workspace/FREEZE` 가 있으면 팀원 편집을 전부 거부합니다(리더는 통과). 빌드는 다른 프로젝트 디렉터리에서 돌므로 `~/.claude/settings.json` 의 `PreToolUse` 에 등록합니다:
+    ```json
+    { "matcher": "Edit|Write|MultiEdit|NotebookEdit", "hooks": [ { "type": "command", "command": "bash \"<하네스 절대 경로>/.claude/hooks/ownership-guard.sh\"", "timeout": 5 } ] }
+    ```
+    ⚠ 팀원 프로세스의 훅 입력에 `agent_type` 이 실리는지는 **미실측**입니다(실리지 않으면 아무것도 막지 않음 — fail-open). 등록 후 다음 빌드에서 팀원 하나에게 표에 걸린 경로를 편집시켜 거부되는지 1회 확인하고 `harness-runtime.md` 에 결과를 적으세요. 판정 로직은 `ownership-guard.sh --self-test`(10종, setup 5단계)가 지킵니다.
+  - 재개 훅은 `RESUME.md`·`RESUME_*.md` 를 모두 보고, `BUILD_COMPLETE.md` 가 있으면 조용합니다. 세션을 새로 여는 주체는 아니므로 무인 재개에는 crontab 런처가 따로 필요합니다(사용자가 설치).
+  - 트리거·재개 훅은 `./setup.sh` 5단계(`verify-hooks.sh`)가 **양방향으로** 검증합니다 — 주입해야 할 입력에 주입하는지, 주입하면 안 될 입력에 조용한지. 검사기 자신도 `--self-test` 로 깨진 설정 네 종류를 심어 보고 잡는지 확인합니다.
 
 ## 테스트
 

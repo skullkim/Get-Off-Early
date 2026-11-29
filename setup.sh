@@ -61,6 +61,7 @@ fi
 
 echo "==> 5/6 Claude Code 훅 검증"
 bash "$ROOT/.claude/hooks/verify-hooks.sh"
+bash "$ROOT/.claude/hooks/ownership-guard.sh" --self-test
 
 echo "==> 6/6 완료"
 cat <<'EOF'

@@ -41,7 +41,11 @@ fi
 
 unfinished=""
 for workspace in "${workspaces[@]}"; do
-    for runbook in "$workspace"/RESUME_*.md; do
+    # build-project 의 완료 단일 신호. 있으면 그 작업공간의 런북은 전부 끝난 것이다.
+    [ -f "$workspace/BUILD_COMPLETE.md" ] && continue
+    # build-project 는 `RESUME.md` 를 쓰고 이 훅은 `RESUME_*.md` 만 봤다 — 2026-11-03 예약 빌드의
+    # 런북을 이 훅은 못 봤다(이름 드리프트). 둘 다 본다.
+    for runbook in "$workspace"/RESUME.md "$workspace"/RESUME_*.md; do
         [ -f "$runbook" ] || continue
         # `상태: 완료` 면 끝난 것이다.
         grep -q '^\*\*상태: 완료' "$runbook" && continue
