@@ -130,8 +130,39 @@ MD
     echo "동결" > "$tmp/_workspace/FREEZE"
     probe deny  "동결 중 앱 경로 거부"                                           senior apps/web/b/y.ts
     rm -f "$tmp/_workspace/FREEZE"
+    # 커밋 동작(2026-11-30 회고): 새 파일은 지정 경로만 add, 커밋에 Committed-As 트레일러
+    echo new > "$tmp/apps/web/b/new.ts"
+    local cout who tracked other
+    cout="$(cd "$tmp" && commit_paths senior -m "t" -- apps/web/b/new.ts 2>&1)"
+    who="$(cd "$tmp" && git log -1 --format='%(trailers:key=Committed-As,valueonly)' | tr -d '\n')"
+    tracked="$(cd "$tmp" && git ls-files -- apps/web/b/new.ts)"
+    other="$(cd "$tmp" && git diff --name-only HEAD~1 HEAD)"
+    if [ "$who" = "senior" ] && [ "$tracked" = "apps/web/b/new.ts" ] && [ "$other" = "apps/web/b/new.ts" ]; then
+        echo "  ok: 새 파일만 커밋 + Committed-As: senior"
+    else
+        echo "  FAIL: 새 파일 커밋/트레일러 (who=${who:-<없음>} tracked=${tracked:-<없음>} 바뀐 파일=${other:-<없음>} 출력=$cout)"; fails=$((fails + 1))
+    fi
     rm -rf "$tmp"
-    if [ "$fails" -eq 0 ]; then echo "commit-own 자기 검사: 통과"; else echo "commit-own 자기 검사: 실패 $fails건"; return 1; fi
+    if [ "$fails" -eq 0 ]; then echo "commit-own 자기 검사: 통과"; else echo "commit-own 자기 검사: 실패 ${fails}건"; return 1; fi
+}
+
+# 지정 경로만 커밋한다. 아직 추적되지 않은 새 파일은 그 경로만 add 하고(남의 새 파일은 건드리지 않음),
+# 행위 검토가 git만으로 "누가"를 알 수 있게 Committed-As 트레일러를 붙인다.
+commit_paths() { # $1 actor, 이어서 -m <메시지>... -- <경로>...
+    local actor="$1"; shift
+    local m=() p=() new=() x
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            -m) m+=(-m "$2"); shift 2 ;;
+            --) shift; p=("$@"); break ;;
+            *) echo "commit_paths: 알 수 없는 인자 $1" >&2; return 2 ;;
+        esac
+    done
+    for x in "${p[@]}"; do
+        if [ -f "$x" ] && [ -z "$(git ls-files -- "$x")" ]; then new+=("$x"); fi
+    done
+    if [ ${#new[@]} -gt 0 ]; then git add -- "${new[@]}" || return 1; fi
+    git commit "${m[@]}" --trailer "Committed-As: $actor" -- "${p[@]}"
 }
 
 if [ "${1:-}" = "--self-test" ]; then self_test; exit $?; fi
@@ -154,4 +185,4 @@ if [ -n "$reasons" ]; then
     printf '%s\n' "$reasons" | while IFS= read -r r; do printf '  - %s\n' "$r"; done >&2
     exit 1
 fi
-git commit "${msgs[@]}" -- "${paths[@]}"
+commit_paths "$actor" "${msgs[@]}" -- "${paths[@]}"
