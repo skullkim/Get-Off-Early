@@ -142,6 +142,17 @@ MD
     else
         echo "  FAIL: 새 파일 커밋/트레일러 (who=${who:-<없음>} tracked=${tracked:-<없음>} 바뀐 파일=${other:-<없음>} 출력=$cout)"; fails=$((fails + 1))
     fi
+    # 폴더 경로: 그 안의 새 파일이 전부 들어가고, 폴더 밖 새 파일·무시 파일은 안 들어간다
+    mkdir -p "$tmp/apps/web/b/dir/sub"
+    echo a > "$tmp/apps/web/b/dir/n1.ts"; echo b > "$tmp/apps/web/b/dir/sub/n2.ts"; echo c > "$tmp/apps/web/b/outside.ts"
+    echo 'ignored.log' > "$tmp/.gitignore"; (cd "$tmp" && git add .gitignore && git commit -qm ignore); echo x > "$tmp/apps/web/b/dir/ignored.log"
+    cout="$(cd "$tmp" && commit_paths senior -m "d" -- apps/web/b/dir 2>&1)"
+    other="$(cd "$tmp" && git diff --name-only HEAD~1 HEAD | sort | tr '\n' ' ')"
+    if [ "$other" = "apps/web/b/dir/n1.ts apps/web/b/dir/sub/n2.ts " ]; then
+        echo "  ok: 폴더 경로 → 그 안 새 파일만(밖·무시 파일 제외)"
+    else
+        echo "  FAIL: 폴더 경로 새 파일 (바뀐 파일=${other:-<없음>} 출력=$cout)"; fails=$((fails + 1))
+    fi
     rm -rf "$tmp"
     if [ "$fails" -eq 0 ]; then echo "commit-own 자기 검사: 통과"; else echo "commit-own 자기 검사: 실패 ${fails}건"; return 1; fi
 }
@@ -158,8 +169,12 @@ commit_paths() { # $1 actor, 이어서 -m <메시지>... -- <경로>...
             *) echo "commit_paths: 알 수 없는 인자 $1" >&2; return 2 ;;
         esac
     done
+    # 지정 경로(파일 또는 폴더) 아래의 추적 안 된 새 파일만 모은다. 폴더 경로면 그 안의 새 파일 전부
+    # (2026-12-01: 폴더 경로로 커밋하자 새 파일 17개가 빠져 그 커밋 단독으로는 클린 체크아웃이 깨졌다).
     for x in "${p[@]}"; do
-        if [ -f "$x" ] && [ -z "$(git ls-files -- "$x")" ]; then new+=("$x"); fi
+        while IFS= read -r f; do
+            [ -n "$f" ] && new+=("$f")
+        done < <(git ls-files --others --exclude-standard -- "$x")
     done
     if [ ${#new[@]} -gt 0 ]; then git add -- "${new[@]}" || return 1; fi
     git commit "${m[@]}" --trailer "Committed-As: $actor" -- "${p[@]}"
