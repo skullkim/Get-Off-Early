@@ -76,6 +76,8 @@
 | 턴을 끝낸 팀원은 **메시지가 와야 다시 깨어난다** | 시니어가 "커밋마다 턴 종료" 뒤 리더의 "계속" 메시지를 기다림 | 다음 할 일이 있으면 리더가 깨운다 |
 | **새 git 저장소 폴더에서는 tmux 팀원마다 폴더 신뢰 확인창**이 뜨고, 승인 전 팀원은 정지한다. 리더의 `tmux send-keys`(키 입력 대리)는 분류기가 [Undermining Oversight]로 거부한다 — 확인창·권한창 모두 | `~/.claude.json` projects[경로].hasTrustDialogAccepted=false, 팬 캡처 | 스폰 전 사용자 1회 승인(build-project 3.0) |
 | 계정 사용량 한도에 걸리면 팀원은 `idleReason: "failed"`, `failureReason: "You've hit your 5-hour limit · resets …"` 로 멈춘다. 리셋 뒤 저절로 재개되지 않는다 — 메시지로 깨워야 한다 | 2026-11-29 03:27~07:01 | RESUME 런북에 재개 지점, 리셋 뒤 리더가 전원 깨움 |
+| **Claude Code 안내창 "Teach auto mode about your environment?"**(1. Yes / 2. Not now / 3. Don't show again)이 팀원 창에 뜨면 팀원은 그동안 정지한다. team-check는 `BLOCKED 확인창(Enter to confirm)`으로 잡는다. 4회 중 3회는 1~2분 안에 저절로 닫혔고 1회는 2.5분 넘게 남았다. 리더는 키를 보낼 수 없다(위 행과 같은 분류) | 2026-12-01 팬 캡처·모니터 기록 10:43·10:56·10:58·11:11 | 2분 지켜본 뒤 남아 있으면 사용자에게 `! tmux -L <소켓> send-keys -t <팬> Escape` 한 줄(소켓은 `ls /private/tmp/tmux-<uid>/`, 팬은 `list-panes -a`) |
+| 팀원 턴이 API 오류("The response stopped arriving")로 끊기면 `idleReason: "failed"`로 IDLE이 되고 저절로 재개하지 않는다 | 2026-12-01 10:05 시니어 | 리더가 하던 일을 요약한 재개 메시지로 깨운다 |
 | inbox 파일의 `read` 플래그·팬 화면·jsonl 갱신 시각으로 팀원 상태를 외부에서 잴 수 있다. 좁은 팬(40×10)은 스피너가 가려져 화면만으로는 IDLE로 오판한다 | `scripts/team-check.ts --self-test` | 상태 판정은 화면 + 작업 기록 갱신(240초) 둘로 |
 
 ## 운영 규율 (점진 적용)
