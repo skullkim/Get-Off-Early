@@ -3,7 +3,7 @@ type: Reusable Pattern
 title: 팀원 메시지는 턴 경계에서만 도착한다 — 파일 공지 채널을 같이 둔다
 tags: [agent-team, messaging, coordination, stall, tmux, observability]
 timestamp: 2026-11-29T00:00:00Z
-domain: [process, orchestration]
+domain: [process]
 sources: [health-app-momplugi]
 ---
 

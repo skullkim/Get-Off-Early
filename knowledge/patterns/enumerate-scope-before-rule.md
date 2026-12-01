@@ -3,8 +3,8 @@ type: Reusable Pattern
 title: 검사 규칙을 쓰기 전에 적용 대상 전체를 나열한다 — 범위를 잘못 잡은 0건
 tags: [checker, scope, false-negative, design-qa, accessibility, testing]
 timestamp: 2026-11-30T00:00:00Z
-domain: [process, qa, design]
-sources: [health-app 몸풀기 v3]
+domain: [process, qa, frontend]
+sources: [health-app-momplugi]
 ---
 
 # 문제
