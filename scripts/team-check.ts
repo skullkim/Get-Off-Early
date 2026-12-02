@@ -23,8 +23,15 @@ const BLOCK_PATTERNS: Array<[RegExp, string]> = [
   [/Please run \/login|authentication_error|OAuth token has expired/i, '인증 만료'],
 ];
 
+// 막지 않는 것으로 실측된 안내창 — "❯ 1. Yes"가 있어 BLOCK_PATTERNS의 선택 확인창에 걸리므로 먼저 본다.
+// 2026-12-01: 이 창이 2분 넘게 떠 있는 동안 팀원이 메시지를 받고 커밋했다(백엔드 22:27~22:33).
+// 그래서 입력 대기로 보고, 작업 기록이 갱신 중이면 measure()가 WORKING으로 올린다.
+// 정말 막혔다면 메시지가 안 읽힌다 — --watch의 "IDLE+미읽음 3분" 규칙이 잡는다.
+const NOTICE_PATTERNS: Array<[RegExp, string]> = [[/Teach auto mode about your/i, '안내창(Teach auto mode) — 입력 대기로 봄']];
+
 export function classifyPane(text: string): Verdict {
   const tail = text.split('\n').filter((l) => l.trim() !== '').slice(-20).join('\n');
+  for (const [re, why] of NOTICE_PATTERNS) if (re.test(tail)) return { state: 'IDLE', why };
   for (const [re, why] of BLOCK_PATTERNS) if (re.test(tail)) return { state: 'BLOCKED', why };
   if (/esc to interrupt/i.test(tail)) return { state: 'WORKING', why: '작업 표시(esc to interrupt)' };
   // 좁은 팬에서는 "esc to interrupt"가 잘린다 — 진행 스피너 "Hatching… (5s" 형태로도 판정
@@ -73,6 +80,8 @@ function selfTest(): void {
   const cases: Array<[string, State]> = [
     [' Quick safety check: Is this a project you created or one you trust?\n ❯ No, exit\n   Yes, I trust this folder\n Enter to confirm · Esc to cancel', 'BLOCKED'],
     [' Do you want to proceed?\n ❯ 1. Yes\n   2. No', 'BLOCKED'],
+    // 실제 팬 캡처(2026-12-01 backend-senior-v32) — "❯ 1. Yes"가 있어도 막지 않는 안내창
+    ['────────────────────────────────────────\n  Teach auto mode about your\n  environment?\n\n  Auto mode works better when it knows\n  your environment. Takes about a\n  minute.\n\n  ❯ 1. Yes', 'IDLE'],
     ['✻ Cogitating… (12s · ↑ 1.2k tokens · esc to interrupt)\n❯ ', 'WORKING'],
     ['› Message from @team-lead (ctrl+o to expand)\n✳ Hatching… (5s · ↓ 138 tokens · thought for 1s)\n❯ ', 'WORKING'],
     ['✶ Ideating… (5s · thought for 2s)\n───── @frontend-senior ─\n❯ ', 'WORKING'],
