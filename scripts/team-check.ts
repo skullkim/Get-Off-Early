@@ -1,6 +1,6 @@
 // 팀원 실제 상태 실측기 — 리더가 "진행 중"이라고 말하기 전에 돌린다.
-// 사용(프로젝트 루트에서): node <하네스 루트>/scripts/team-check.ts [--watch] [--self-test] [--team session-<리더 세션 ID 앞 8자>] [--expect-idle a,b]
-// 출처: 2026-11-29 health-app 빌드에서 리더가 만든 도구(시니어 75분 신뢰 확인창 정지·메시지 미수신을 잡으려고). 프로젝트 루트(cwd)로 작업 기록 폴더를 찾는다.
+// 사용(프로젝트 안 아무 폴더에서 — git 최상위를 루트로 잡는다): node <하네스 루트>/scripts/team-check.ts [--watch] [--self-test] [--team session-<리더 세션 ID 앞 8자>] [--expect-idle a,b]
+// 출처: 2026-11-29 health-app 빌드에서 리더가 만든 도구(시니어 75분 신뢰 확인창 정지·메시지 미수신을 잡으려고). 프로젝트 루트(git 최상위, git 밖이면 cwd)로 작업 기록 폴더를 찾는다.
 // 출력: 팀원별 한 줄 `이름 상태 unread=N 근거`. 상태: BLOCKED · WORKING · IDLE · DEAD · UNKNOWN
 // --watch: 30초마다 재측정, 상태가 바뀐 팀원만 출력(Monitor 이벤트용). IDLE+미읽음 3분, IDLE 5분(--expect-idle a,b 제외), 전원 10분 정지도 출력.
 import { readFileSync, readdirSync, statSync, openSync, readSync, closeSync } from 'node:fs';
@@ -67,6 +67,15 @@ function transcriptMtimes(projectRoot: string, teamName: string): Map<string, nu
 
 const LOG_FRESH_MS = 240_000; // 긴 Bash(2~4분) 동안 IDLE로 오판하지 않게(QA bisect 실측)
 
+/** 작업 기록 폴더 이름의 기준 = 프로젝트 루트. 하위 폴더에서 띄워도 같은 루트를 잡게 git 최상위 폴더를 쓰고, git 밖이면 cwd(2026-12-04: 리더 셸이 _workspace 하위에 있을 때 띄워 "측정 실패") */
+function projectRootOf(cwd: string): string {
+  try {
+    return execFileSync('git', ['-C', cwd, 'rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim() || cwd;
+  } catch {
+    return cwd;
+  }
+}
+
 function selfTest(): void {
   const heads: Array<[string, string | null]> = [
     ['{"type":"agent-setting"}\n{"agentName":"fe-junior-moves","teamName":"session-110ab07e"}', 'fe-junior-moves'],
@@ -94,8 +103,13 @@ function selfTest(): void {
     const got = classifyPane(text).state;
     if (got !== want) { fail++; console.error(`FAIL want=${want} got=${got} :: ${JSON.stringify(text.slice(0, 60))}`); }
   }
-  if (fail > 0) { console.error(`self-test FAIL ${fail}/${cases.length}`); process.exit(1); }
-  console.log(`self-test PASS ${cases.length}/${cases.length}`);
+  // 프로젝트 루트: 이 하네스 저장소의 하위 폴더(scripts)에서 잡아도 최상위와 같아야 한다
+  const top = projectRootOf(join(import.meta.dirname, '..'));
+  const fromSub = projectRootOf(import.meta.dirname);
+  if (top !== fromSub || top === import.meta.dirname) { fail++; console.error(`FAIL projectRootOf top=${top} sub=${fromSub}`); }
+  const total = cases.length + 1;
+  if (fail > 0) { console.error(`self-test FAIL ${fail}/${total}`); process.exit(1); }
+  console.log(`self-test PASS ${total}/${total}`);
 }
 
 function isAlive(agentId: string): boolean {
@@ -127,7 +141,7 @@ function measure(teamName: string): Row[] {
   const teamDir = join(homedir(), '.claude', 'teams', teamName);
   const team = JSON.parse(readFileSync(join(teamDir, 'config.json'), 'utf8')) as Team;
   const socket = `claude-swarm-${team.leadProcess.pid}`;
-  const logs = transcriptMtimes(process.cwd(), teamName);
+  const logs = transcriptMtimes(projectRootOf(process.cwd()), teamName);
   const rows: Row[] = [];
   for (const m of team.members) {
     if (m.name === 'team-lead') continue;
@@ -225,7 +239,7 @@ function main(): void {
     }
   };
   const STALL_MS = 10 * 60_000;
-  const projectRoot = process.cwd();
+  const projectRoot = projectRootOf(process.cwd());
   let lastActivity = Date.now();
   let lastStallWarn = 0;
   tick();
